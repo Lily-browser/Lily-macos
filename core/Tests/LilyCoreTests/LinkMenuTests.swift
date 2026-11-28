@@ -1,5 +1,6 @@
 import AppKit
 import Testing
+import WebKit
 @testable import LilyCore
 
 @Suite @MainActor struct LinkMenuTests {
@@ -20,6 +21,28 @@ import Testing
         #expect(menu.items.prefix(3).allSatisfy { $0.image != nil })
         #expect(menu.items[2].title == "Inspect Element") // WebKit's own wording kept
         #expect(menu.items[3].image == nil && menu.items[3].title == "Unknown") // unknown items untouched
+    }
+
+    /// WebKit reads the item's representedObject back when it forwards the action; replacing it
+    /// crashed the second Inspect Element (#223).
+    @Test func routingInspectElementKeepsWebKitsRepresentedObject() {
+        final class Target: NSObject { @objc func inspect(_ sender: Any?) {} }
+        let target = Target()
+        let webKitsObject = NSObject()
+        let inspect = item("WKMenuItemIdentifierInspectElement", "Inspect Element")
+        inspect.target = target
+        inspect.action = #selector(Target.inspect(_:))
+        inspect.representedObject = webKitsObject
+        let menu = NSMenu()
+        menu.addItem(inspect)
+        let view = BrowserWebView(frame: .zero, configuration: WKWebViewConfiguration())
+        BrowserWebView.routeInspectElement(in: menu, through: view)
+        #expect(inspect.target === view)
+        #expect(inspect.representedObject as AnyObject === webKitsObject)
+        let original = view.originalInspectAction(of: inspect)
+        #expect(original?.target === target && original?.action == #selector(Target.inspect(_:)))
+        BrowserWebView.routeInspectElement(in: menu, through: view) // a second pass leaves it alone
+        #expect(view.originalInspectAction(of: inspect)?.target === target)
     }
 
     @Test func openLinkInNewTabComesFirst() {

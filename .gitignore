@@ -13,3 +13,6 @@ dia-resources-evidence.json
 
 # Local files that never belong in the repo
 /*.mov
+
+# Crash logs (contain device identifiers; attach a redacted copy instead)
+crash.textClipping

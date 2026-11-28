@@ -135,15 +135,29 @@ final class BrowserWebView: WKWebView {
     static func routeInspectElement(in menu: NSMenu, through view: BrowserWebView) {
         guard let item = menu.items.first(where: { $0.identifier?.rawValue == "WKMenuItemIdentifierInspectElement" }),
               let action = item.action, item.target !== view else { return }
-        item.representedObject = OriginalAction(target: item.target, action: action)
+        // Not `representedObject`: WebKit keeps its own context-menu item there and reads it back
+        // when the action is forwarded, so replacing it crashes (#223).
+        view.inspectOriginals.setObject(OriginalAction(target: item.target, action: action), forKey: item)
         item.target = view
         item.action = #selector(inspectElement(_:))
     }
 
-    private struct OriginalAction { let target: AnyObject?; let action: Selector }
+    private final class OriginalAction {
+        let target: AnyObject?
+        let action: Selector
+        init(target: AnyObject?, action: Selector) { self.target = target; self.action = action }
+    }
+
+    /// WebKit's own target and action of each rerouted Inspect Element item.
+    private let inspectOriginals = NSMapTable<NSMenuItem, OriginalAction>.weakToStrongObjects()
+
+    /// What WebKit's Inspect Element item did before `routeInspectElement` took it over (test hook).
+    func originalInspectAction(of item: NSMenuItem) -> (target: AnyObject?, action: Selector)? {
+        inspectOriginals.object(forKey: item).map { ($0.target, $0.action) }
+    }
 
     @objc private func inspectElement(_ sender: NSMenuItem) {
-        guard let original = sender.representedObject as? OriginalAction else { return }
+        guard let original = inspectOriginals.object(forKey: sender) else { return }
         NSApp.sendAction(original.action, to: original.target, from: sender)
         InspectorWindow.keepDetached(for: self)
     }
