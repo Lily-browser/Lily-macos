@@ -238,23 +238,51 @@ struct SplitPill: View {
     @ViewBuilder
     private func cells(_ tabs: [WindowModel.TabItem], compact: Bool) -> some View {
         ForEach(tabs) { tab in
-            let focused = tab.id == window.activeID
-            HStack(spacing: 5) {
-                FaviconView(page: tab.url, fetch: tab.isSleeping ? nil : tab.favicon ?? tab.url?.faviconGuess, remember: !window.isPrivate && !window.isSensitive(tab.url),
-                            size: row.favicon - 2)
-                if !compact { Text(tab.title).font(.system(size: row.titleSize - 1)).lineLimit(1).truncationMode(.tail) }
-            }
-            .frame(maxWidth: .infinity, alignment: compact ? .center : .leading)
-            .padding(.horizontal, 7).frame(height: row.rowHeight)
-            .background(RoundedRectangle(cornerRadius: 7, style: .continuous)
-                .fill(focused ? AnyShapeStyle(Color(hex: accent).opacity(0.3)) : AnyShapeStyle(.background.opacity(0.35))))
-            .contentShape(Rectangle())
-            .onTapGesture { window.activate(tab.id) }
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(focused ? [.isButton, .isSelected] : .isButton)
-            .help(tab.title)
-            .contextMenu { TabContextMenu(tab: tab, window: window) }
+            SplitPillCell(tab: tab, window: window, row: row, accent: accent, compact: compact)
         }
+    }
+}
+
+/// One tab of a split pill. Like a regular row it shows a close button (on hover by default), so a
+/// single pane can be closed without taking the whole split apart.
+private struct SplitPillCell: View {
+    let tab: WindowModel.TabItem
+    let window: WindowModel
+    let row: SidebarRowStyle
+    let accent: String
+    let compact: Bool
+    @State private var hovering = false
+
+    var body: some View {
+        let focused = tab.id == window.activeID
+        HStack(spacing: 5) {
+            FaviconView(page: tab.url, fetch: tab.isSleeping ? nil : tab.favicon ?? tab.url?.faviconGuess, remember: !window.isPrivate && !window.isSensitive(tab.url),
+                        size: row.favicon - 2)
+            if !compact { Text(tab.title).font(.system(size: row.titleSize - 1)).lineLimit(1).truncationMode(.tail) }
+            if !compact, row.closeButton.shows(hovering: hovering) {
+                Spacer(minLength: 0)
+                closeButton
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: compact ? .center : .leading)
+        .padding(.horizontal, 7).frame(height: row.rowHeight)
+        .background(RoundedRectangle(cornerRadius: 7, style: .continuous)
+            .fill(focused ? AnyShapeStyle(Color(hex: accent).opacity(0.3)) : AnyShapeStyle(.background.opacity(0.35))))
+        // Compact cells have no room for a title and a button: the button replaces the icon while hovered.
+        .overlay { if compact, row.closeButton.shows(hovering: hovering) { closeButton.padding(.horizontal, 4).frame(maxWidth: .infinity).background(.background.opacity(0.85), in: RoundedRectangle(cornerRadius: 7, style: .continuous)) } }
+        .contentShape(Rectangle())
+        .onHover { hovering = $0 }
+        .onTapGesture { window.activate(tab.id) }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(focused ? [.isButton, .isSelected] : .isButton)
+        .help(tab.title)
+        .contextMenu { TabContextMenu(tab: tab, window: window) }
+    }
+
+    private var closeButton: some View {
+        Button { window.close(tab.id) } label: { Image(systemName: "xmark").font(.system(size: 10, weight: .bold)) }
+            .accessibilityLabel("Close Tab")
+            .buttonStyle(.plain).foregroundStyle(.secondary).help("Close Tab (⌘W)")
     }
 }
 

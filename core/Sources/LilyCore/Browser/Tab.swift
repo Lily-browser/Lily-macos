@@ -175,7 +175,11 @@ public final class Tab: NSObject {
 
     public func goBack() { webView.goBack() }
     public func goForward() { webView.goForward() }
-    public func reload() { webView.reload() }
+    /// A sleeping tab has no page to reload: wake it, which loads the page it left.
+    public func reload() {
+        if isSleeping { return wake() }
+        webView.reload()
+    }
     public func stop() { webView.stopLoading() }
 
     public func markActivated() {
