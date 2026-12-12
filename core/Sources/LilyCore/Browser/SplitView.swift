@@ -255,6 +255,15 @@ private final class PaneView: NSView {
             web.topAnchor.constraint(equalTo: topAnchor),
             web.bottomAnchor.constraint(equalTo: bottomAnchor),
         ])
+        let bar = LoadingBarView(webView: web)
+        bar.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(bar, positioned: .above, relativeTo: web)
+        NSLayoutConstraint.activate([
+            bar.leadingAnchor.constraint(equalTo: leadingAnchor),
+            bar.trailingAnchor.constraint(equalTo: trailingAnchor),
+            bar.topAnchor.constraint(equalTo: topAnchor),
+            bar.heightAnchor.constraint(equalToConstant: LoadingBarView.height),
+        ])
         updateBorder()
     }
 
