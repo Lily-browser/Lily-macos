@@ -72,6 +72,7 @@ public final class DownloadManager: NSObject, WKDownloadDelegate {
             Task { @MainActor in self?.progressed(id, received: received, total: total) }
         }
         startCount += 1
+        Log.web.notice("Download started")
     }
 
     public func download(_ download: WKDownload, decideDestinationUsing response: URLResponse,
@@ -88,7 +89,7 @@ public final class DownloadManager: NSObject, WKDownloadDelegate {
                 $0.totalBytes = response.expectedContentLength
             }
         }
-        Log.web.info("Downloading to \(url.path, privacy: .private)")
+        Log.web.notice("Downloading to \(url.path, privacy: .private)")
         return url
     }
 
@@ -111,6 +112,7 @@ public final class DownloadManager: NSObject, WKDownloadDelegate {
             if $0.totalBytes > 0 { $0.receivedBytes = $0.totalBytes }
         }
         if item.isPrivate { Self.scrubOrigin(final) }
+        Log.web.notice("Download finished")
         if !NSApp.isActive { NSApp.requestUserAttention(.informationalRequest) }
     }
 
@@ -131,13 +133,29 @@ public final class DownloadManager: NSObject, WKDownloadDelegate {
 
     // MARK: Actions
 
+    /// WebKit doesn't report an explicit cancel through `didFailWithError`, so the item is settled here; without
+    /// this a cancelled row stayed "downloading" for good and couldn't be removed.
     public func cancel(_ id: UUID) {
-        downloads[id]?.cancel { [weak self] data in
-            Task { @MainActor in
-                guard let self, let data, self.items.first(where: { $0.id == id })?.isPrivate != true else { return }
-                self.resumeData[id] = data
-            }
+        guard let download = downloads[id] else {
+            // Nothing running behind it (WebKit dropped it): just stop showing it as active.
+            update(id) { if $0.isActive { $0.state = .cancelled } }
+            return
         }
+        download.cancel { [weak self] data in
+            Task { @MainActor in self?.settleCancelled(download, id: id, resumeData: data) }
+        }
+    }
+
+    private func settleCancelled(_ download: WKDownload, id: UUID, resumeData data: Data?) {
+        _ = finish(download) // nil when didFailWithError already settled it
+        guard let item = items.first(where: { $0.id == id }), item.isActive else { return }
+        if let data, !item.isPrivate { resumeData[id] = data }
+        if let file = item.destination {
+            reserved.remove(file)
+            if resumeData[id] == nil { try? FileManager.default.removeItem(at: file); update(id) { $0.destination = nil } }
+        }
+        update(id) { $0.state = .cancelled }
+        Log.web.notice("Download cancelled")
     }
 
     /// Resumes from where it stopped when WebKit kept resume data, otherwise starts over.
