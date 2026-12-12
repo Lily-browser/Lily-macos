@@ -118,6 +118,12 @@ extension BrowserWindowController: NSMenuItemValidation, NSToolbarItemValidation
         tabs.setPinned(tab.id, !tab.isPinned)
     }
 
+    /// Frees the memory of every other tab in this space, pinned ones included; each wakes where it was.
+    @objc public func sleepOtherTabs(_ sender: Any?) {
+        guard let id = tabs.activeID else { return }
+        model.sleepTabs(model.otherTabsToSleep(except: id))
+    }
+
     @objc public func copyPageURL(_ sender: Any?) {
         guard let url = tabs.active?.url else { return }
         Clipboard.copy(LinkTracking.cleaned(url).absoluteString, sensitive: isPrivate || isSensitive(url))
@@ -344,11 +350,12 @@ extension BrowserWindowController: NSMenuItemValidation, NSToolbarItemValidation
         // One page, no sidebar: nothing to split, pin, reorder, reopen or switch between.
         if isLittle, [#selector(splitView(_:)), #selector(exitSplitView(_:)), #selector(toggleLinkScrolling(_:)),
                       #selector(toggleSidebar(_:)), #selector(nextSpace(_:)), #selector(previousSpace(_:)),
-                      #selector(togglePinTab(_:)), #selector(selectNextTab(_:)), #selector(selectPreviousTab(_:)),
+                      #selector(togglePinTab(_:)), #selector(sleepOtherTabs(_:)), #selector(selectNextTab(_:)), #selector(selectPreviousTab(_:)),
                       #selector(selectTabByNumber(_:)), #selector(reopenClosedTab(_:)), #selector(showExtensions(_:))].contains(item.action) {
             return false
         }
         switch item.action {
+        case #selector(sleepOtherTabs(_:)): return tabs.activeID.map { !model.otherTabsToSleep(except: $0).isEmpty } ?? false
         case #selector(goBack(_:)): return tabs.active?.webView.canGoBack ?? false
         case #selector(goForward(_:)): return tabs.active?.webView.canGoForward ?? false
         case #selector(reopenClosedTab(_:)): return !tabs.recentlyClosed.isEmpty
