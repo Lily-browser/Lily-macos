@@ -71,6 +71,7 @@ struct MigrationView: View {
                             BrowserCard(card: card, model: model)
                         }
                     }
+                    if model.cards.contains(where: { $0.browser == .arc }) { ArcNote() }
                 }
                 .padding(20)
             }
@@ -140,6 +141,25 @@ struct MigrationView: View {
     static func headline(_ summary: MigrationModel.Summary) -> String {
         let browsers = summary.browsers.formatted(.list(type: .and))
         return "Merged \(browsers): \(summary.bookmarks.formatted()) bookmarks and \(summary.history.formatted()) history entries unified."
+    }
+}
+
+/// Arc stops working on 22 December 2026: say what comes over and what doesn't, before people rely on it.
+private struct ArcNote: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label("Coming from Arc", systemImage: "circle.hexagongrid").font(.headline)
+            Text("Arc stops working on 22 December 2026. Import before then.")
+                .font(.callout)
+            Text("Comes over: spaces, pinned and unpinned tabs, bookmarks and history. Tabs in Arc folders arrive as a flat list in their space.")
+                .font(.callout).foregroundStyle(.secondary)
+            Text("Stays behind: Favorites (the icons at the top of Arc's sidebar), Boosts, Easels, Notes, Arc Max and anything only in Arc's sync. Passwords aren't imported.")
+                .font(.callout).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(14)
+        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))
+        .accessibilityElement(children: .combine)
     }
 }
 
