@@ -39,6 +39,26 @@ final class TabListScrollView: NSScrollView {
 /// A row's selection pill: the list's own shape (`SidebarPill`), in a neutral selection color with the user's accent over it.
 final class TabListRowView: NSTableRowView {
     var accent = NSColor.controlAccentColor
+    /// Tab and New Tab rows show a faint pill under the pointer; pinned tiles and split pills draw their own.
+    var hoverable = false { didSet { if !hoverable { hovering = false } } }
+    private var hovering = false { didSet { if hovering != oldValue { needsDisplay = true } } }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
+    }
+
+    override func mouseEntered(with event: NSEvent) { hovering = hoverable }
+    override func mouseExited(with event: NSEvent) { hovering = false }
+    override func prepareForReuse() { super.prepareForReuse(); hovering = false }
+
+    override func drawBackground(in dirtyRect: NSRect) {
+        super.drawBackground(in: dirtyRect)
+        guard hovering, !isSelected else { return }
+        NSColor.labelColor.withAlphaComponent(0.06).setFill()
+        NSBezierPath(roundedRect: bounds.insetBy(dx: SidebarPill.inset, dy: 0), xRadius: SidebarPill.radius, yRadius: SidebarPill.radius).fill()
+    }
 
     override func drawSelection(in dirtyRect: NSRect) {
         let pill = NSBezierPath(roundedRect: bounds.insetBy(dx: SidebarPill.inset, dy: 0), xRadius: SidebarPill.radius, yRadius: SidebarPill.radius)
@@ -101,7 +121,7 @@ final class NativeTabListController: NSObject, NSTableViewDataSource, NSTableVie
         table.backgroundColor = .clear
         table.intercellSpacing = .zero
         table.gridStyleMask = []
-        table.allowsMultipleSelection = false
+        table.allowsMultipleSelection = true // ⇧-click a range, ⌘-click one more: split or close them together
         table.allowsEmptySelection = true
         table.usesAutomaticRowHeights = false
         table.focusRingType = .none
@@ -199,7 +219,9 @@ final class NativeTabListController: NSObject, NSTableViewDataSource, NSTableVie
         syncing = true
         defer { syncing = false }
         if let row {
-            if table.selectedRow != row { table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false) }
+            // A multi-selection the user made stays while it still holds the active tab.
+            if table.selectedRowIndexes.count > 1, table.selectedRowIndexes.contains(row) { return }
+            if table.selectedRow != row || table.selectedRowIndexes.count != 1 { table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false) }
             if scroll, !table.rows(in: table.visibleRect).contains(row) { table.scrollRowToVisible(row) }
         } else if table.selectedRow >= 0 {
             table.deselectAll(nil)
@@ -219,6 +241,7 @@ final class NativeTabListController: NSObject, NSTableViewDataSource, NSTableVie
         let id = NSUserInterfaceItemIdentifier("lily.tabs.row")
         let view = (tableView.makeView(withIdentifier: id, owner: nil) as? TabListRowView) ?? { let new = TabListRowView(); new.identifier = id; return new }()
         view.accent = NSColor(hex: props?.accent ?? AppearanceStyle.defaultAccent)
+        if case .split = item(at: row) { view.hoverable = false } else { view.hoverable = !isPinnedRow(row) }
         return view
     }
 
@@ -280,13 +303,21 @@ final class NativeTabListController: NSObject, NSTableViewDataSource, NSTableVie
     }
 
     func tableViewSelectionDidChange(_ notification: Notification) {
-        guard !syncing, case .tab(let tab) = item(at: table.selectedRow) else { return }
-        if tab.id != window.activeID { window.activate(tab.id) }
+        let selected = table.selectedRowIndexes.compactMap { row -> UUID? in
+            if case .tab(let tab) = item(at: row) { return tab.id } else { return nil }
+        }
+        let highlighted = selected.count > 1 ? selected : []
+        if window.selectedIDs != highlighted { window.selectedIDs = highlighted }
+        // One row: clicking it activates its tab. Several: they are only highlighted, the page stays.
+        guard !syncing, selected.count == 1, let id = selected.first else { return }
+        if id != window.activeID { window.activate(id) }
     }
 
     // MARK: Dragging out
 
     func tableView(_ tableView: NSTableView, pasteboardWriterForRow row: Int) -> (any NSPasteboardWriting)? {
+        // With several rows highlighted, a drag still carries only the row under the pointer.
+        if tableView.clickedRow >= 0, row != tableView.clickedRow { return nil }
         switch item(at: row) {
         case .tab(let tab): return TabDrag.pasteboardItem(for: tab)
         case .split(_, let members): return members.first.map(TabDrag.pasteboardItem(for:))

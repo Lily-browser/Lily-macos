@@ -27,8 +27,15 @@ final class FaviconLoader {
         return cache
     }()
     private var kept: [String: Kept] = [:]
-    /// Sites whose open page was asked for its icon this session (once is enough).
-    private var fetched: Set<String> = []
+    /// Icon addresses already asked for this session, each once (a failed one isn't asked again). Per address, not
+    /// per site: a page's declared icon replaces the `/favicon.ico` guess asked for before the page reported it.
+    private var fetched: Set<URL> = []
+    /// This session's icons by address, so pages of one site with different icons (Docs, Sheets) each show theirs.
+    private let byAddress: NSCache<NSURL, NSImage> = {
+        let cache = NSCache<NSURL, NSImage>()
+        cache.countLimit = 400
+        return cache
+    }()
     private var inFlight: [URL: Task<NSImage?, Never>] = [:]
     private var file: SealedFile?
     private var saveTask: Task<Void, Never>?
@@ -76,22 +83,30 @@ final class FaviconLoader {
         return image
     }
 
+    /// This session's icon for that exact address, if it was fetched.
+    func cached(_ icon: URL) -> NSImage? { byAddress.object(forKey: icon as NSURL) }
+
     /// Fetches `icon` for an open page on `page`'s site; `remember: false` (private windows) shows
     /// it without keeping it.
     func fetch(_ icon: URL, forPage page: URL?, remember: Bool) async -> NSImage? {
         guard let site = Self.site(page) else { return nil }
-        if fetched.contains(site) { return self.icon(forPage: page) }
-        fetched.insert(site)
+        if let image = byAddress.object(forKey: icon as NSURL) { return image }
+        // Another tab is already fetching it: wait for that answer instead of giving up.
         if let task = inFlight[icon] { return await task.value }
+        guard !fetched.contains(icon) else { return nil }
+        if fetched.count > 4_000 { fetched.removeAll() }
+        fetched.insert(icon)
         let task = Task<NSImage?, Never> { [session] in
             guard Sanitize.isFetchableFavicon(icon), await Self.resolvesToPublic(icon),
-                  let data = await Self.body(of: icon, with: session) else { return nil }
-            return NSImage(data: data)
+                  let data = await Self.body(of: icon, with: session),
+                  let image = NSImage(data: data), image.size.width > 0, image.size.height > 0 else { return nil }
+            return image
         }
         inFlight[icon] = task
         let image = await task.value
         inFlight[icon] = nil
         guard let image else { return nil }
+        byAddress.setObject(image, forKey: icon as NSURL)
         cache.setObject(image, forKey: site as NSString)
         if remember, let png = Self.smallPNG(image), png.count <= Self.maxIconBytes {
             kept[site] = Kept(png: png, seen: Date())
@@ -135,6 +150,7 @@ final class FaviconLoader {
             kept.removeAll()
             fetched.removeAll()
             cache.removeAllObjects()
+            byAddress.removeAllObjects()
             saveTask?.cancel()
             file?.delete()
             return
@@ -142,6 +158,7 @@ final class FaviconLoader {
         case .before(let cutoff): kept = kept.filter { $0.value.seen >= cutoff }
         case .sites(let sites):
             for site in sites { kept[site] = nil; cache.removeObject(forKey: site as NSString) }
+            byAddress.removeAllObjects()
         }
         scheduleSave()
     }
@@ -184,6 +201,8 @@ struct FaviconView: View {
     var remember = true
     var size: CGFloat = 16
     @State private var image: NSImage?
+    /// The site `image` belongs to: another site's icon is never left showing.
+    @State private var imageSite: String?
 
     var body: some View {
         Group {
@@ -196,9 +215,14 @@ struct FaviconView: View {
         .frame(width: size, height: size)
         .clipShape(RoundedRectangle(cornerRadius: size * 0.22, style: .continuous))
         .task(id: [page, fetch]) {
-            image = FaviconLoader.shared.icon(forPage: page)
-            // An open page refreshes its site's kept icon once a session; nothing else fetches.
-            if let fetch, let fresh = await FaviconLoader.shared.fetch(fetch, forPage: page, remember: remember) { image = fresh }
+            // Keep what's shown until there's something to replace it, so a navigation within a site doesn't
+            // flash the globe; the icon cached for this exact address wins over the site's.
+            let site = FaviconLoader.site(page)
+            if let known = fetch.flatMap(FaviconLoader.shared.cached) ?? FaviconLoader.shared.icon(forPage: page) { image = known }
+            else if site != imageSite { image = nil }
+            imageSite = site
+            // An open page asks for each icon address once a session; nothing else fetches.
+            if let fetch, let fresh = await FaviconLoader.shared.fetch(fetch, forPage: page, remember: remember), !Task.isCancelled { image = fresh }
         }
     }
 }

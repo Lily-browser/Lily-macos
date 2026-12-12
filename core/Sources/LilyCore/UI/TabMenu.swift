@@ -14,6 +14,19 @@ enum TabMenu {
     }
 
     static func entries(for tab: WindowModel.TabItem, window: WindowModel) -> [Entry] {
+        // Right-clicking one of several highlighted tabs acts on all of them.
+        let selected = window.selectedIDs
+        if selected.count > 1, selected.contains(tab.id) {
+            return [
+                .item("Split \(selected.count) Tabs", symbol: selected.count == 2 ? "rectangle.split.2x1" : selected.count == 3 ? "rectangle.split.3x1" : "rectangle.split.2x2",
+                      enabled: selected.count <= 4) { window.splitSelected(selected) },
+                .item("Sleep \(selected.count) Tabs", symbol: "moon.zzz", enabled: selected.contains(where: window.canSleep)) {
+                    window.sleepTabs(selected.filter(window.canSleep))
+                },
+                .divider,
+                .item("Close \(selected.count) Tabs", symbol: "xmark", destructive: true) { window.closeTabs(selected) },
+            ]
+        }
         var out: [Entry] = [
             .item("New Tab", symbol: "plus.square") { window.newTab() },
             .item("Duplicate Tab", symbol: "plus.square.on.square") { window.duplicate(tab.id) },

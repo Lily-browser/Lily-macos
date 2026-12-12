@@ -47,7 +47,7 @@ private, so they don't appear in Console or crash reports.
 | When | What is sent | To whom | Your control |
 |---|---|---|---|
 | You open a page | the request, with Safari's user agent | that website (and the sites it loads) | the ad and tracker blocker, link tracking protection, HTTPS-First |
-| A tab is open | a request for its site's icon, once per session | that same website | — |
+| A tab is open | a request for the icon its page names (or the site's `/favicon.ico` until it names one), once per icon address per session | that same website | — |
 | You search from the address bar | the search text | your search engine (DuckDuckGo by default; Google, Bing, Kagi, Ecosia in Settings → General) | the search engine choice |
 | You type in the command bar (search engine suggestions) | what you've typed so far, as you type, with Safari's user agent and your language preferences (Accept-Language), without cookies; as with any request, the engine sees your IP address. Not sent for addresses, emails, file paths or key-like text. A fresh connection for each opening of the bar, redirects refused | your search engine only, never another company; nothing with Kagi (it has no public suggestion service) and nothing from private windows | Settings → Privacy → *Search engine suggestions* (on by default, as in Safari). Off, nothing is sent until you search. Completing addresses as you type uses only your own history, bookmarks and tabs, on your Mac. |
 | Ad blocking with filter lists on | a weekly download of each list | the list's maintainer (EasyList, uBlock, AdGuard, Peter Lowe), who sees your IP address | Settings → Privacy → filter lists (the built-in list needs no download) |

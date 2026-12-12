@@ -82,6 +82,9 @@ public final class WindowModel {
 
     var tabs: [TabItem] = []
     var activeID: UUID?
+    /// Tabs highlighted together in the sidebar (⇧-click a range, ⌘-click one more), in list order. Empty or one
+    /// entry means no multi-selection.
+    var selectedIDs: [UUID] = []
     var canGoBack = false
     var canGoForward = false
     var canReopenClosed = false
@@ -331,6 +334,25 @@ public final class WindowModel {
     /// Splits the active tab side by side with `id`.
     func splitWithActive(_ id: UUID) {
         controller?.tabs.makeSplit(.twoColumns, with: [id])
+    }
+
+    /// Splits the highlighted tabs (2–4) into one split: 2 side by side, 3 columns, 4 in a grid.
+    func splitSelected(_ ids: [UUID]) {
+        guard let store = controller?.tabs, (2...4).contains(ids.count) else { return }
+        let layout: SplitLayout = ids.count == 2 ? .twoColumns : ids.count == 3 ? .threeColumns : .grid
+        let anchor = activeID.flatMap { ids.contains($0) ? $0 : nil } ?? ids[0]
+        if store.splitGroup(containing: anchor) != nil { store.removeFromSplit(anchor) }
+        if store.activeID != anchor { store.activate(anchor) }
+        store.makeSplit(layout, with: ids.filter { $0 != anchor })
+        selectedIDs = []
+        Haptics.snap()
+    }
+
+    func closeTabs(_ ids: [UUID]) {
+        guard let store = controller?.tabs else { return }
+        ids.forEach { store.close($0) }
+        selectedIDs = []
+        Haptics.tap()
     }
 
     func addToSplit(_ id: UUID) { controller?.tabs.addToSplit(id) }
