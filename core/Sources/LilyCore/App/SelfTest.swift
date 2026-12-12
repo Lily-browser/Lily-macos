@@ -565,9 +565,12 @@ enum SelfTest {
             let hidden = window.window?.sharingType == NSWindow.SharingType.none
             window.factory.siteSettings?.update(URL(string: "https://bank.selftest.lily.test/")) { $0.sensitive = nil }
             window.updateSharingType()
-            let shownAgain = window.window?.sharingType == .readOnly
-            check("sensitive sites keep nothing", noDraft && noHistory && hidden && shownAgain,
-                  ["noDraft": .bool(noDraft), "noHistory": .bool(noHistory), "hiddenFromCapture": .bool(hidden), "shownAgain": .bool(shownAgain)])
+            // Some macOS releases (27.2.1) never let a shown window leave `.none` again; Lily can't undo that, so it isn't a failure.
+            let canShowAgain = Self.sharingTypeCanBeRestored()
+            let shownAgain = window.window?.sharingType == .readOnly || !canShowAgain
+            var sensitiveDetail: [String: JSONValue] = ["noDraft": .bool(noDraft), "noHistory": .bool(noHistory), "hiddenFromCapture": .bool(hidden), "shownAgain": .bool(shownAgain)]
+            if !canShowAgain { sensitiveDetail["skipped"] = .string("this macOS keeps a window hidden from capture once hidden") }
+            check("sensitive sites keep nothing", noDraft && noHistory && hidden && shownAgain, .object(sensitiveDetail))
             // The mark follows every pane on screen: a bank in the unfocused half of a split still hides the window.
             window.factory.siteSettings?.update(URL(string: "https://bank.selftest.lily.test/")) { $0.sensitive = true }
             let sibling = window.tabs.create(url: nil, activate: false)
@@ -578,7 +581,7 @@ enum SelfTest {
             window.tabs.removeFromSplit(sibling.id)
             window.tabs.activate(sibling.id)
             window.updateSharingType()
-            let splitShownAgain = window.window?.sharingType == .readOnly
+            let splitShownAgain = window.window?.sharingType == .readOnly || !canShowAgain
             window.factory.siteSettings?.update(URL(string: "https://bank.selftest.lily.test/")) { $0.sensitive = nil }
             window.tabs.close(sibling.id)
             check("sensitive pane in a split hides the window", splitHidden && splitShownAgain,
@@ -872,5 +875,18 @@ enum SelfTest {
             try? await Task.sleep(for: .milliseconds(100))
         }
         return condition()
+    }
+}
+
+extension SelfTest {
+    /// Whether this macOS lets a window that was hidden from capture be shown again: a throwaway window is drawn,
+    /// hidden, then asked back. Never ordered on screen.
+    static func sharingTypeCanBeRestored() -> Bool {
+        let probe = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 10, height: 10), styleMask: [.borderless], backing: .buffered, defer: false)
+        probe.isReleasedWhenClosed = false
+        defer { probe.close() }
+        probe.sharingType = .none
+        probe.sharingType = .readOnly
+        return probe.sharingType == .readOnly
     }
 }
