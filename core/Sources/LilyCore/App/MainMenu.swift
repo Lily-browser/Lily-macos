@@ -167,6 +167,7 @@ enum MainMenu {
     private static func tabMenu() -> NSMenu {
         let m = NSMenu(title: "Tabs")
         m.addItem(item("Pin Tab", #selector(BrowserWindowController.togglePinTab(_:)), "d"))
+        m.addItem(item("Sleep Other Tabs", #selector(BrowserWindowController.sleepOtherTabs(_:)), "s", [.command, .option]))
         m.addItem(item("Next Tab", #selector(BrowserWindowController.selectNextTab(_:)), "\t", .control))
         m.addItem(item("Previous Tab", #selector(BrowserWindowController.selectPreviousTab(_:)), "\t", [.control, .shift]))
         m.addItem(.separator())

@@ -219,7 +219,7 @@ final class PinnedTileItem: NSCollectionViewItem {
         tile.menuProvider = menu
         tile.toolTip = tab.title
         tile.setAccessibilityLabel(tab.title)
-        tile.style(active: active, loading: tab.isLoading, accent: accent)
+        tile.style(active: active, loading: tab.isLoading, sleeping: tab.isSleeping, accent: accent)
         // A sleeping or restored pinned tab's site isn't open: its kept icon only, no request.
         let icon = tab.isSleeping ? nil : tab.favicon ?? tab.url?.faviconGuess
         if changedTab || icon != tile.iconURL || tab.url != tile.pageURL { tile.load(page: tab.url, fetch: icon, remember: remember) }
@@ -272,9 +272,10 @@ final class PinnedTileView: NSView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
-    func style(active: Bool, loading: Bool, accent: NSColor) {
+    func style(active: Bool, loading: Bool, sleeping: Bool, accent: NSColor) {
         self.active = active
         self.accent = accent
+        icon.alphaValue = sleeping && !active ? 0.45 : 1 // asleep: memory freed, tile kept
         if loading { spinner.startAnimation(nil) } else { spinner.stopAnimation(nil) }
         applyColors()
     }
