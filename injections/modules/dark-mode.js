@@ -8,7 +8,7 @@
 
   const STYLE_ID = "lily-force-dark";
   const CSS = `
-    html { filter: invert(0.92) hue-rotate(180deg) !important; background: #0f0f10 !important; }
+    html { filter: invert(1) hue-rotate(180deg) !important; background: #0f0f10 !important; }
     img, video, picture, canvas, iframe, embed, object, svg image,
     [style*="background-image"] { filter: invert(1) hue-rotate(180deg) !important; }
   `;
